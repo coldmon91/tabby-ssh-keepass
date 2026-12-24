@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Profile list: KeePass SSH entries without a matching Tabby profile appear as read-only profiles and follow changes to the `.kdbx` file.
+- `npm run check-host-modules`: install, build and link fail when a local copy of a Tabby module such as `tabby-ssh` would silently disable the plugin.
+
+### Fixed
+- Live reload: changes are picked up after every save, including clients that replace the file, instead of only the first one.
+- Database path: changing it in the settings takes effect immediately instead of after the cache expires.
+- Source checkout linked into Tabby: password auto-fill registers with Tabby's own `tabby-ssh` instead of the copy in `node_modules`.
+
 ## [1.0.4] - 2026-07-20
 
 ### Fixed

@@ -1,14 +1,20 @@
 import { Injectable } from '@angular/core'
 import { ConfigService, SelectorService } from 'tabby-core'
 import { KeychainService } from './keychain.service'
+import { collectSshTargets, SshTarget } from './kdbxSshTargets'
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const kdbxweb = require('kdbxweb')
 
 interface CachedDb {
     db: any
+    // Entries belong to one loaded database, so they are discarded together with it.
+    entries: Map<string, any>
     expiresAt: number
 }
+
+const DEFAULT_CACHE_TTL_MINUTES = 5
+const MAX_LOAD_ATTEMPTS = 3
 
 type FsWatcher = ReturnType<typeof import('fs').watch>
 
@@ -78,7 +84,9 @@ export class KeePassService {
     private cache: CachedDb | null = null
     private watcher: FsWatcher | null = null
     private watchedPath: string | null = null
-    private entryCache = new Map<string, any>()
+    // Incremented on every invalidation so an in-flight load can tell it became stale.
+    private cacheGeneration = 0
+    private databaseChangedListeners: (() => void)[] = []
 
     constructor (
         private config: ConfigService,
@@ -102,22 +110,36 @@ export class KeePassService {
         return generateTOTP(seed)
     }
 
+    async listSshTargets (): Promise<SshTarget[]> {
+        const cached = await this.openDb()
+        return cached ? collectSshTargets(cached.db) : []
+    }
+
+    onDatabaseChanged (listener: () => void): void {
+        this.databaseChangedListeners.push(listener)
+    }
+
     clearCache (): void {
         this.cache = null
-        this.entryCache.clear()
+        this.cacheGeneration++
+    }
+
+    // The database content or the way to unlock it changed: drop the cache and tell the listeners.
+    handleDatabaseChanged (): void {
+        this.clearCache()
+        for (const listener of this.databaseChangedListeners) listener()
     }
 
     private async findEntry (host: string, port: number): Promise<any> {
         const key = `${host}:${port}`
-        if (this.entryCache.has(key)) return this.entryCache.get(key)
-
-        const db = await this.openDb()
-        if (!db) return null
+        const cached = await this.openDb()
+        if (!cached) return null
+        if (cached.entries.has(key)) return cached.entries.get(key)
 
         const candidates = new Set<string>([`ssh://${host}`, `ssh://${host}:${port}`])
         if (port === 22) candidates.add(`ssh://${host}:22`)
 
-        const matches = this.collectAllEntries(db, candidates, host)
+        const matches = this.collectAllEntries(cached.db, candidates, host)
         if (matches.length === 0) return null
 
         let entry: any
@@ -137,7 +159,7 @@ export class KeePassService {
             }
         }
 
-        this.entryCache.set(key, entry)
+        cached.entries.set(key, entry)
         return entry
     }
 
@@ -177,12 +199,17 @@ export class KeePassService {
         if (this.watchedPath === kdbxPath) return
         this.watcher?.close()
         this.watcher = null
+        this.clearCache()
         this.watchedPath = kdbxPath
         try {
             const fs = require('fs') as typeof import('fs')
-            this.watcher = fs.watch(kdbxPath, { persistent: false }, () => {
+            const path = require('path') as typeof import('path')
+            const kdbxName = path.basename(kdbxPath)
+            // Watch the directory: atomic saves replace the file, which would orphan a watch on the file itself.
+            this.watcher = fs.watch(path.dirname(kdbxPath), { persistent: false }, (_event, changedName) => {
+                if (changedName && changedName !== kdbxName) return
                 console.log('[KeePass] Database file changed, clearing cache')
-                this.cache = null
+                this.handleDatabaseChanged()
             })
             this.watcher.on('error', () => {
                 this.watcher = null
@@ -193,16 +220,29 @@ export class KeePassService {
         }
     }
 
-    private async openDb (): Promise<any> {
-        const now = Date.now()
+    private async openDb (): Promise<CachedDb | null> {
+        for (let attempt = 1; ; attempt++) {
+            const kdbxPath: string = this.config.store.keepass?.kdbxPath
+            if (!kdbxPath) return null
+            this.watchFile(kdbxPath)
 
-        if (this.cache && this.cache.expiresAt > now) return this.cache.db
-        this.cache = null
+            if (this.cache && this.cache.expiresAt > Date.now()) return this.cache
+            this.cache = null
 
-        const kdbxPath: string = this.config.store.keepass?.kdbxPath
-        if (!kdbxPath) return null
-        this.watchFile(kdbxPath)
+            const generation = this.cacheGeneration
+            const loaded = await this.loadDb(kdbxPath)
+            const isCurrent = generation === this.cacheGeneration
+                && kdbxPath === this.config.store.keepass?.kdbxPath
+            if (isCurrent) {
+                this.cache = loaded
+                return loaded
+            }
+            // The file keeps changing: use the latest read once, without caching it.
+            if (attempt >= MAX_LOAD_ATTEMPTS) return loaded
+        }
+    }
 
+    private async loadDb (kdbxPath: string): Promise<CachedDb | null> {
         const masterPassword = await this.keychain.getMasterPassword(kdbxPath)
         if (!masterPassword) {
             console.warn('[KeePass] Master password not found in keychain — open Settings → KeePass SSH to save it')
@@ -223,9 +263,8 @@ export class KeePassService {
             )
             const db = await kdbxweb.Kdbx.load(ab, credentials)
 
-            const ttlMinutes: number = this.config.store.keepass?.cacheTTLMinutes ?? 10
-            this.cache = { db, expiresAt: now + ttlMinutes * 60 * 1000 }
-            return db
+            const ttlMinutes: number = this.config.store.keepass?.cacheTTLMinutes ?? DEFAULT_CACHE_TTL_MINUTES
+            return { db, entries: new Map(), expiresAt: Date.now() + ttlMinutes * 60 * 1000 }
         } catch (e) {
             console.error('[KeePass] Failed to open database:', e)
             return null

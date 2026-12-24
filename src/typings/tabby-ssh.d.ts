@@ -8,7 +8,11 @@ declare module 'tabby-ssh' {
         deletePassword(profile: any, username?: string): Promise<void>
     }
 
+    abstract class SSHProfileImporter {
+        abstract getProfiles(): Promise<any[]>
+    }
+
     const _default: any
     export default _default
-    export { PasswordStorageService }
+    export { PasswordStorageService, SSHProfileImporter }
 }

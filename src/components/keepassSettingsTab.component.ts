@@ -1,5 +1,6 @@
 import { Component, HostBinding, OnInit } from '@angular/core'
 import { ConfigService } from 'tabby-core'
+import { KeePassService } from '../services/keepass.service'
 import { KeychainService } from '../services/keychain.service'
 
 @Component({
@@ -19,6 +20,7 @@ export class KeePassSettingsTabComponent implements OnInit {
     constructor (
         public config: ConfigService,
         private keychain: KeychainService,
+        private keePass: KeePassService,
     ) {}
 
     async ngOnInit (): Promise<void> {
@@ -37,6 +39,7 @@ export class KeePassSettingsTabComponent implements OnInit {
         if (!path || !this.masterPasswordInput) return
 
         await this.keychain.setMasterPassword(path, this.masterPasswordInput)
+        this.keePass.handleDatabaseChanged()
         this.masterPasswordInput = ''
         this.passwordSavedInKeychain = true
         this.showSaveSuccess()
@@ -47,6 +50,7 @@ export class KeePassSettingsTabComponent implements OnInit {
         if (!path) return
 
         await this.keychain.deleteMasterPassword(path)
+        this.keePass.handleDatabaseChanged()
         this.passwordSavedInKeychain = false
     }
 

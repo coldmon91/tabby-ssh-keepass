@@ -1,4 +1,5 @@
 const path = require('path')
+const { assertNoPrivateHostModules } = require('./scripts/check-host-modules')
 
 module.exports = {
     target: 'electron-renderer',
@@ -38,3 +39,5 @@ module.exports = {
         '@electron/remote': 'commonjs @electron/remote',
     },
 }
+
+assertNoPrivateHostModules(module.exports.externals)

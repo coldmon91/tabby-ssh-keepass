@@ -30,6 +30,8 @@
     "CHANGELOG.md"
   ],
   "scripts": {
+    "check-host-modules": "node scripts/check-host-modules.js",
+    "prepare": "npm run check-host-modules",
     "build": "webpack",
     "watch": "webpack --watch",
     "install-plugin": "node scripts/install-plugin.js",
@@ -53,7 +55,6 @@
     "raw-loader": "^4.0.2",
     "tabby-core": "^1.0.231-nightly.0",
     "tabby-settings": "^1.0.231-nightly.0",
-    "tabby-ssh": "^1.0.231-nightly.0",
     "ts-loader": "^9.5.1",
     "typescript": "~4.9.5",
     "webpack": "^5.89.0",
