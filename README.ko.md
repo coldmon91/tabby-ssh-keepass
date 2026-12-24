@@ -13,7 +13,7 @@
 - **완전 자동 제출** — 비밀번호와 TOTP 패널 모두 사용자 조작 없이 제출됩니다
 - **안전한 마스터 비밀번호 보관** — OS 키체인(macOS Keychain / libsecret / Windows Credential Manager)에 저장되며, 평문으로 디스크에 기록되지 않습니다
 - **KDBX4 지원** — `hash-wasm`을 통한 argon2 키 유도
-- **프로필 목록 표시** — `ssh://` URL이 있고 Tabby 프로필이 아직 없는 KeePass 엔트리를 읽기 전용 프로필로 표시합니다. 이름이 같은 Tabby 그룹 안에, 없으면 `KeePass / <그룹>` 아래에 나타납니다
+- **프로필 목록 표시** — `ssh://` URL이 있는 KeePass 엔트리를 읽기 전용 프로필로 표시합니다. 데이터베이스의 그룹 구조를 그대로 따르는 `KeePass` 폴더에 나타납니다
 - **실시간 갱신** — `fs.watch`로 `.kdbx` 파일 변경을 감지해 Tabby 재시작 없이 비밀번호와 프로필 목록에 반영합니다
 - **URL 중복 처리** — 여러 엔트리가 같은 URL을 공유하면 Tabby의 선택 UI로 고를 수 있습니다
 

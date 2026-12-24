@@ -1,14 +1,19 @@
+export interface GroupRef {
+    id: string
+    name: string
+}
+
 export interface SshTarget {
     id: string
     name: string
     host: string
     port: number
     user: string
-    // Group names from the top level down, without the database root group.
-    groupPath: string[]
+    // Groups from the top level down, without the database root group.
+    groupPath: GroupRef[]
 }
 
-export const DEFAULT_SSH_PORT = 22
+const DEFAULT_SSH_PORT = 22
 
 const SSH_URL_PATTERN = /^ssh:\/\/(\[[^\]]+\]|[^\s/:@]+)(?::(\d+))?\/?$/i
 
@@ -18,7 +23,7 @@ export function fieldText (entry: any, name: string): string {
     return typeof field.getText === 'function' ? field.getText() : String(field)
 }
 
-export function parseSshUrl (url: string): { host: string, port: number } | null {
+function parseSshUrl (url: string): { host: string, port: number } | null {
     const match = SSH_URL_PATTERN.exec(url.trim())
     if (!match) return null
     return { host: match[1], port: match[2] ? Number(match[2]) : DEFAULT_SSH_PORT }
@@ -28,7 +33,7 @@ export function collectSshTargets (db: any): SshTarget[] {
     const targets: SshTarget[] = []
     const recycleBinId: string | undefined = db.meta?.recycleBinUuid?.id
 
-    const visit = (group: any, groupPath: string[]): void => {
+    const visit = (group: any, groupPath: GroupRef[]): void => {
         if (recycleBinId && group.uuid?.id === recycleBinId) return
         for (const entry of group.entries ?? []) {
             const address = parseSshUrl(fieldText(entry, 'URL'))
@@ -42,7 +47,7 @@ export function collectSshTargets (db: any): SshTarget[] {
             })
         }
         for (const child of group.groups ?? []) {
-            visit(child, [...groupPath, child.name ?? ''])
+            visit(child, [...groupPath, { id: child.uuid.id, name: child.name ?? '' }])
         }
     }
 

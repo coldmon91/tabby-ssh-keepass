@@ -1,19 +1,14 @@
 import { Injectable, NgZone } from '@angular/core'
-import { ConfigService } from 'tabby-core'
+import { ConfigService, ProfilesService } from 'tabby-core'
 import { SSHProfileImporter } from 'tabby-ssh'
 import { KeePassService } from './keepass.service'
-import { DEFAULT_SSH_PORT, SshTarget } from './kdbxSshTargets'
-import { findMatchingGroupId } from './profileGroupMatcher'
+import { SshTarget } from './kdbxSshTargets'
+import { flatGroupName, nestKeePassGroups, profileIdFor } from './profileGroupTree'
 
-const FALLBACK_GROUP = 'KeePass'
 // One save raises several file events; reload once after they settle.
 const RELOAD_DELAY_MS = 300
 
-function addressKey (host: string, port?: number): string {
-    return `${host.toLowerCase()}:${port ?? DEFAULT_SSH_PORT}`
-}
-
-// Shows KeePass SSH entries that have no Tabby profile yet as read-only profiles.
+// Shows the KeePass SSH entries as read-only profiles in folders that mirror the database groups.
 @Injectable({ providedIn: 'root' })
 export class KeePassProfileImporter extends SSHProfileImporter {
     private targets: SshTarget[] = []
@@ -25,8 +20,10 @@ export class KeePassProfileImporter extends SSHProfileImporter {
         private config: ConfigService,
         private keePass: KeePassService,
         private zone: NgZone,
+        profiles: ProfilesService,
     ) {
         super()
+        this.nestGroupsIn(profiles)
         this.keePass.onDatabaseChanged(() => this.scheduleReload())
     }
 
@@ -39,23 +36,37 @@ export class KeePassProfileImporter extends SSHProfileImporter {
             void this.reload()
         }
 
-        const tabbyGroups = this.config.store.groups ?? []
-        const existing = new Set<string>(
-            (this.config.store.profiles ?? [])
-                .filter((p: any) => p.type === 'ssh' && p.options?.host)
-                .map((p: any) => addressKey(p.options.host, p.options.port)),
-        )
-        return this.targets
-            .filter(t => !existing.has(addressKey(t.host, t.port)))
-            .map(t => ({
-                id: `keepass:${t.id}`,
-                type: 'ssh',
-                name: t.name,
-                icon: 'fas fa-key',
-                group: findMatchingGroupId(t.groupPath, tabbyGroups)
-                    ?? [FALLBACK_GROUP, ...t.groupPath].join(' / '),
-                options: { host: t.host, port: t.port, user: t.user },
-            }))
+        return this.targets.map(t => ({
+            id: profileIdFor(t),
+            type: 'ssh',
+            name: t.name,
+            icon: 'fas fa-key',
+            group: flatGroupName(t),
+            options: { host: t.host, port: t.port, user: t.user },
+        }))
+    }
+
+    // Importers can only name a single-level group, so the result of getProfileGroups() is rearranged.
+    // On any failure Tabby's own flat groups are kept.
+    private nestGroupsIn (profiles: any): void {
+        const getProfileGroups = profiles.getProfileGroups
+        if (typeof getProfileGroups !== 'function') return
+        profiles.getProfileGroups = async (...args: any[]) => {
+            const groups = await getProfileGroups.apply(profiles, args)
+            this.repaintAfterCaller()
+            try {
+                return nestKeePassGroups(groups, this.targets)
+            } catch (e) {
+                console.warn('[KeePass] Cannot nest profile folders:', e)
+                return groups
+            }
+        }
+    }
+
+    // Callers that use native async/await continue outside Angular's zone, so a tree reloaded in the
+    // background would stay invisible until the next click. The macrotask runs after they stored the result.
+    private repaintAfterCaller (): void {
+        setTimeout(() => this.zone.run(() => undefined))
     }
 
     private scheduleReload (): void {

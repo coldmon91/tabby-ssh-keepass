@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- Profile list: KeePass SSH entries without a matching Tabby profile appear as read-only profiles and follow changes to the `.kdbx` file.
+- Profile list: KeePass SSH entries appear as read-only profiles in a `KeePass` folder that mirrors the database groups, and follow changes to the `.kdbx` file.
 - `npm run check-host-modules`: install, build and link fail when a local copy of a Tabby module such as `tabby-ssh` would silently disable the plugin.
 
 ### Fixed

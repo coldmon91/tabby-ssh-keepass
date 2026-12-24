@@ -13,7 +13,7 @@ A [Tabby](https://tabby.sh) plugin that automatically fills SSH passwords and TO
 - **Full auto-submit** — both password and TOTP panels are submitted without any user interaction
 - **Secure master password** — stored in the OS keychain (macOS Keychain / libsecret / Windows Credential Manager), never written to disk in plaintext
 - **KDBX4 support** — argon2 key derivation via `hash-wasm`
-- **Profile list** — KeePass entries with an `ssh://` URL that have no Tabby profile yet appear in the profile list as read-only profiles, inside the Tabby group of the same name or under `KeePass / <group>`
+- **Profile list** — KeePass entries with an `ssh://` URL appear in the profile list as read-only profiles, in a `KeePass` folder that mirrors the group tree of the database
 - **Live reload** — detects `.kdbx` file changes via `fs.watch`; passwords and the profile list update without restarting Tabby
 - **Duplicate URL handling** — when multiple entries share the same URL, Tabby's selector UI lets you choose
 
